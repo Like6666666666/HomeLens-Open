@@ -53,7 +53,7 @@
     </nav>
     <div class="sidebar-foot">
       <div class="pill" id="global-status"><span class="dot"></span><span id="global-status-text">连接中…</span></div>
-      <div class="ver">HomeLens v0.5.6<br>M0–M3 · 内嵌 PowerLens</div>
+      <div class="ver">HomeLens v0.5.7<br>M0–M3 · 内嵌 PowerLens</div>
     </div>
   </aside>
 
@@ -93,7 +93,10 @@
           <div class="card pc-card">
             <div class="card-head">
               <div><h2>电脑功耗与性能</h2><div class="card-sub">内嵌 PowerLens · 本机 + 局域网节点</div></div>
-              <button class="btn ghost sm" data-goto-tab="power">查看详情</button>
+              <div class="row gap">
+                <button class="btn ghost sm" id="dash-pc-locate" data-locate-pc="self" style="display:none">📍 3D 定位</button>
+                <button class="btn ghost sm" data-goto-tab="power">查看详情</button>
+              </div>
             </div>
             <div id="dash-pc"><div class="hint">正在读取本机功耗与性能…</div></div>
           </div>

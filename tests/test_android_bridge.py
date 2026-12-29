@@ -91,6 +91,16 @@ class AndroidBridgeTests(unittest.TestCase):
         self.assertIn("setVisibility(View.GONE)", seg)
         self.assertIn("progressBar", seg)
 
+    def test_mobile_ui_buttons_visible_and_stable(self):
+        """回归：手机端 6 个导航页签全部可见；3D 定位按钮在静态卡片头部，触摸期间定时重绘暂停。"""
+        html = (ROOT / "homelens/web/index.html").read_text(encoding="utf-8")
+        css = (ROOT / "homelens/web/static/style.css").read_text(encoding="utf-8")
+        js = (ROOT / "homelens/web/static/app.js").read_text(encoding="utf-8")
+        self.assertIn('id="dash-pc-locate"', html)
+        self.assertIn("grid-template-columns: repeat(3, minmax(0, 1fr))", css)
+        self.assertIn("touchBusy", js)
+        self.assertNotIn("data-locate-pc=\"${esc(locateKey)}\"", js)
+
     def test_deferred_powerlens_enables_in_background(self):
         """Android 启动桥的延迟 PowerLens 模式：端口先返回、功耗模块随后台线程启用，阶段文件可读。"""
         port = android_bridge.start(self.tmp.name, defer_powerlens=True)

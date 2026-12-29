@@ -76,6 +76,24 @@ function showBusy(btn, busy, label) {
 let refreshTimer = null;
 const pending = { devices: new Set(), platforms: false, house: false, providers: false, jobs: false };
 
+// 触摸期间暂停会整块重绘 innerHTML 的定时刷新，避免手指还没抬起按钮就被替换导致「点不动」（手机端）
+let touchBusy = false;
+let touchBusyTimer = null;
+function markTouchBusy(ms) {
+  touchBusy = true;
+  clearTimeout(touchBusyTimer);
+  touchBusyTimer = setTimeout(() => { touchBusy = false; }, ms);
+}
+document.addEventListener('pointerdown', (e) => { if (e.pointerType && e.pointerType !== 'mouse') markTouchBusy(1500); }, true);
+document.addEventListener('pointerup', (e) => { if (e.pointerType && e.pointerType !== 'mouse') markTouchBusy(350); }, true);
+document.addEventListener('pointercancel', () => markTouchBusy(80), true);
+
+function setDashPcLocate(key) {
+  const btn = $('#dash-pc-locate'); if (!btn) return;
+  if (key) { btn.dataset.locatePc = key; btn.style.display = ''; }
+  else { delete btn.dataset.locatePc; btn.style.display = 'none'; }
+}
+
 function scheduleRefresh(type, data) {
   if (type === 'devices_changed') pending.devices.add((data && data.reason) || 'poll');
   else if (type === 'platforms_changed') pending.platforms = true;
@@ -244,6 +262,7 @@ const POWER_MODE_LABEL = { measured: '实测', hybrid: '半实测', estimated: '
 async function refreshPcCard() {
   const box = $('#dash-pc');
   if (!box) return;
+  if (touchBusy) return;
   try {
     const c = await api('/api/powerlens/cluster');
     renderDashPhone(c);
@@ -252,6 +271,7 @@ async function refreshPcCard() {
     const self = computers.find((d) => d.is_self) || computers[0] || devices.find((d) => d.is_self) || devices[0];
     const sum = c.summary || {};
     if (!self || self.power_w === null || self.power_w === undefined) {
+      setDashPcLocate('');
       box.innerHTML = '<div class="hint">本机采样尚未就绪，稍候自动刷新…</div>';
       return;
     }
@@ -260,6 +280,7 @@ async function refreshPcCard() {
     const modeCls = self.power_mode === 'estimated' ? 'warn' : self.power_mode === 'unavailable' ? '' : 'ok';
     const peers = devices.filter((d) => !d.is_self && d.online).length;
     const locateKey = self.is_self ? 'self' : String(self.key || self.node_id || '');
+    setDashPcLocate(locateKey);
     box.innerHTML = `
       <div class="pc-main">
         <div>
@@ -272,9 +293,10 @@ async function refreshPcCard() {
           <div><span>温度</span><b>${self.temp_c == null ? '—' : fmtNum(self.temp_c) + '℃'}</b></div>
         </div>
       </div>
-      <div class="pc-sub">${esc(self.name || '本机')} · ${esc(self.platform_label || self.platform || '')}${self.today_wh != null ? ' · 今日 ' + fmtNum(self.today_wh) + ' Wh' : ''}${locateKey ? `<button class="btn ghost pc-locate-btn" data-locate-pc="${esc(locateKey)}" title="在 3D 全屋中定位这台设备：先聚焦房间，再聚焦模型">📍 3D 定位</button>` : ''}</div>
+      <div class="pc-sub">${esc(self.name || '本机')} · ${esc(self.platform_label || self.platform || '')}${self.today_wh != null ? ' · 今日 ' + fmtNum(self.today_wh) + ' Wh' : ''}</div>
       <div class="pc-lan">🌐 局域网 ${sum.devices_online || 1} 台在线${peers ? `（其它节点 ${peers} 台）` : ''} · 全域总功耗 <b>${fmtNum(sum.power_total_w != null ? sum.power_total_w : self.power_w)} W</b>${sum.avg_cpu_percent != null ? ' · 平均 CPU ' + fmtNum(sum.avg_cpu_percent) + '%' : ''}</div>`;
   } catch (err) {
+    setDashPcLocate('');
     box.innerHTML = '<div class="hint">内置 PowerLens 不可用或正在启动…</div>';
   }
 }
@@ -2392,9 +2414,10 @@ async function boot() {
   renderTopChips();
   if (state.tab === 'dashboard') renderDashboard();
   setInterval(tickJobWatch, 650);
-  setInterval(() => { if (state.tab === 'dashboard') { refreshDevices(true, 'poll').catch(() => {}); } }, 5000);
-  setInterval(() => { if (state.tab === 'dashboard') refreshPcCard(); }, 2000);
+  setInterval(() => { if (!touchBusy && state.tab === 'dashboard') { refreshDevices(true, 'poll').catch(() => {}); } }, 5000);
+  setInterval(() => { if (!touchBusy && state.tab === 'dashboard') refreshPcCard(); }, 2000);
   setInterval(() => {
+    if (touchBusy) return;
     if (state.tab === 'twin' || state.tab === 'power') refreshPcCluster();
     if (state.tab === 'twin') refreshFishState();
   }, 2500);
