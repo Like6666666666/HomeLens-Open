@@ -82,6 +82,15 @@ class AndroidBridgeTests(unittest.TestCase):
 
         android_bridge.stop()
 
+    def test_mainactivity_hides_splash_container_on_page_finished(self):
+        """回归：v0.5.5 只隐藏 statusView 没隐藏整个 splash 容器，导致 ProgressBar 一直转圈盖住已加载的页面。"""
+        src = (ROOT / "android/app/src/main/java/com/homelens/app/MainActivity.java").read_text(encoding="utf-8")
+        idx = src.index("public void onPageFinished")
+        seg = src[idx:idx + 900]
+        self.assertIn("getTag()", seg)
+        self.assertIn("setVisibility(View.GONE)", seg)
+        self.assertIn("progressBar", seg)
+
     def test_deferred_powerlens_enables_in_background(self):
         """Android 启动桥的延迟 PowerLens 模式：端口先返回、功耗模块随后台线程启用，阶段文件可读。"""
         port = android_bridge.start(self.tmp.name, defer_powerlens=True)

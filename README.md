@@ -2,7 +2,7 @@
 
 > **1:1 全屋数字孪生 + 模块化智能家居控制**：把家里的户型、房间与每一件物品搬进 3D 场景，点击物品就能绑定并控制对应智能设备；平台适配器可「一个都不接 / 只接一个 / 多个同时接」，互不拖累。
 
-- 版本：`0.5.5`（M0–M3 里程碑 + 内嵌 PowerLens + 3D 户型聚焦交互 / 360° 视角 + 手机功耗总耗电 + DeepSeek 大肥鱼 3D 角色 + 局域网功耗上传同步 + Android APK 内置 Pillow 修复启动失败 + 启动阶段诊断与启动加固）
+- 版本：`0.5.6`（M0–M3 里程碑 + 内嵌 PowerLens + 3D 户型聚焦交互 / 360° 视角 + 手机功耗总耗电 + DeepSeek 大肥鱼 3D 角色 + 局域网功耗上传同步 + Android APK 内置 Pillow 修复启动失败 + 启动阶段诊断与启动加固 + 修复启动页转圈）
 - 运行时：Python ≥ 3.10 + `psutil ≥ 5.9`（仅内嵌 PowerLens 采集器使用，缺失时该模块自动降级为不可用，其它功能照常）+ `Pillow ≥ 10`（可选，仅 2D 户型预览图使用，懒加载；缺失或加载失败时退回纯 Python PNG 渲染）+ 浏览器（Three.js r170 已内置于 `web/static/vendor/three/`）
 - 可选外部命令：`ffmpeg`（仅「走位视频」生成来源需要抽帧）
 
@@ -50,15 +50,16 @@ python -m homelens scan-example scan.json           # 导出一份扫描 JSON �
 python -m homelens mock-mcp --port 8766             # 单独启动 Mock 3D MCP Server
 ```
 
-### Android APK（v0.5.5）
+### Android APK（v0.5.6）
 
 已封装可独立运行的 Android APK（Chaquopy 内嵌 Python 3.12 + psutil / Pillow Android wheel + 全屏 WebView 加载进程内 HomeLens 服务，含内嵌 PowerLens，无需电脑端在线）：
 
-- 产物：项目根目录 `HomeLens-v0.5.5.apk` 或 `homelens/dist/HomeLens-v0.5.5.apk`（`arm64-v8a` / `x86_64`，Android 7.0+，debug 签名自用侧载）
+- 产物：项目根目录 `HomeLens-v0.5.6.apk` 或 `homelens/dist/HomeLens-v0.5.6.apk`（`arm64-v8a` / `x86_64`，Android 7.0+，debug 签名自用侧载）
 - 内置示例三居室：APK 内 `homelens/assets/sample_house.zip` 会在首次安装 / 从 0.3.x 升级后自动导入一次（5 空间 / 23 物品 / 63㎡），打开即在「3D 全屋」看到示例户型；之后自己导入或生成的户型不会被覆盖
 - v0.5.1 新增：Android 本机电池/亮屏采集（`filesDir/data/android_env.json`，`HOMELENS_ANDROID_ENV` 注入 PowerLens）、手机功耗汇总、3D 大肥鱼 6 场景（`GET /api/fish/state`、`POST /api/fish/scenario`、`POST /api/fish/signal`）；可设 `HOMELENS_DEMO_PHONE=1` 在电脑上预览演示手机
 - v0.5.2 更新：DeepSeek 大肥鱼改为三视图立牌式 3D 角色（`web/static/bigfish/*.png` 三向立牌 + 睡衣立绘 + 3D 被子 / 枕头 / 道具），并清理发丝 / 腿间 / 鲸尾处白色背景空洞
 - v0.5.3 更新：功耗页新增「局域网功耗上传同步」卡片，可检测同网段 HomeLens 接收端（或手动填 `IP:端口`）并把本机功耗 / 手机状态上传到接收端；软件端合并到设备表、总功耗与手机总耗电并联动大肥鱼。**APK 可作为上传端同步到电脑端**（电脑端需 `--host 0.0.0.0`）；APK 自身仍只监听 `127.0.0.1`，不能作为接收端被其它设备上传
+- v0.5.6 修复（打开后一直转圈）：`MainActivity.onPageFinished()` 之前只隐藏了 `statusView` 文字，没有隐藏它的父容器 `splash`，导致启动页背景与 `ProgressBar` 转圈一直盖在已加载的网页上。现改为页面加载完成后隐藏整个 `splash` 容器与进度条再显示 WebView；同时 `android_bridge.start(..., defer_powerlens=True)` 由 MainActivity 显式传入，确保 Android 一定走延迟 PowerLens 路径。**桌面端零改动**：`server.py` 的 `server_bind` 仅当 `HOMELENS_ANDROID_BRIDGE=1`（仅 Android 启动桥设置）时跳过 `getfqdn`，桌面端仍走标准库原实现；`twin3d/preview.py` 仅 Android 懒加载 Pillow，桌面端保持导入时加载 Pillow 的原逻辑；未重新打包或更改 `.exe` / `.dmg`。
 - v0.5.5 启动加固（v0.5.4 安装后仍闪退 / 卡在「正在启动本地服务…」）：① Pillow 改为彻底懒加载——模块导入与启动完全不触碰 PIL，只在真正渲染 2D 户型预览时才导入，失败自动退回纯 Python PNG 渲染；② HTTP 服务绑定跳过 `socket.getfqdn()` 反向 DNS，避免 Android 无网 / DNS 异常时卡住；③ Android 上内嵌 PowerLens（psutil / 网卡枚举 / UDP 监听）改为端口就绪后在后台线程启用，不再阻塞首屏；④ 启动页实时显示当前阶段与版本号（初始化 Python 运行时 → 加载启动桥 → 启动本地服务 → 服务已就绪），阶段同时写入 `filesDir/data/boot_stage.txt`，若仍失败请把启动页文字或报错截图反馈
 - v0.5.4 修复：APK 启动报 `ModuleNotFoundError: No module named 'PIL'`——`twin3d/preview.py` 导入 Pillow 但旧 APK 未打包（与机型 / 系统无关，所有 Android 设备都会失败）。现已在 Chaquopy pip 中加入 `pillow==11.0.0`（arm64-v8a / x86_64），并让 `preview.py` 在 Pillow 缺失时降级为纯 Python PNG 渲染
 - 重新构建：`cd android && ANDROID_HOME=<sdk> JAVA_HOME=<jdk17> ./build_apk.sh`；细节与限制见 [`android/README.md`](android/README.md)
@@ -289,7 +290,7 @@ preview.png             # 顶视预览图（PNG）
 ## 9. 测试与验收
 
 ```bash
-# 1) 单元与集成测试（99 用例，含 test_fish_phone.py 14 项、test_lan_sync.py 7 项局域网同步端到端用例）
+# 1) 单元与集成测试（100 用例，含 test_fish_phone.py 14 项、test_lan_sync.py 7 项局域网同步端到端用例）
 PYTHONPATH=. python3 -m pytest -q
 
 # 2) 浏览器端到端验收（Playwright + headless Chromium）
@@ -313,7 +314,7 @@ python3 tests/e2e_sync_ui.py     # 局域网功耗上传同步 31 项检查（�
 | 走位视频真实识别 | 当前为「演示识别器」（返回示例三居室布局并明示）；真实视频理解需在 `custom_mcp` 配 `vision_tool` | 对接真实多模态 MCP 或本地视觉模型 |
 | 3DGS 高斯泼溅渲染 | 资产包后缀白名单已放行 `.spz` / `.ply`，前端暂不渲染 | 接入 Three.js 3DGS 渲染器 |
 | L3 照片级 1:1 模型 | 现为程序化 L2 示意比例模型（导入后可手动微调尺寸/位置，或替换为真实 3D 扫描 GLB） | 真实 3D AI MCP 生成 + 手工精细校准 |
-| 多平台安装包 | **Android `.apk` 已完成**（v0.5.5：Chaquopy 内嵌 Python 3.12 + psutil/Pillow + 内嵌 PowerLens + 首次自动导入示例三居室 + 手机电池/亮屏采集 + 大肥鱼 3D 三视图角色 + 局域网功耗上传同步，WebView 加载本机 `127.0.0.1` 服务；debug 签名，尚未真机验证）；`.exe` / `.dmg` 仍待封装（当前构建机为 Linux 容器，无 Windows/macOS 打包环境）；鸿蒙版后续制作 | 后续：真机回归 + release 签名 + 前台服务保活 + 内置 ffmpeg 抽帧 + 鸿蒙手表睡眠信号接入；在 Windows / macOS 机器上 PyInstaller/Briefcase 封装 `.exe` / `.dmg`；GitHub Actions 自动构建 |
+| 多平台安装包 | **Android `.apk` 已完成**（v0.5.6：Chaquopy 内嵌 Python 3.12 + psutil/Pillow + 内嵌 PowerLens + 首次自动导入示例三居室 + 手机电池/亮屏采集 + 大肥鱼 3D 三视图角色 + 局域网功耗上传同步，WebView 加载本机 `127.0.0.1` 服务；debug 签名，尚未真机验证）；`.exe` / `.dmg` 仍待封装（当前构建机为 Linux 容器，无 Windows/macOS 打包环境）；鸿蒙版后续制作 | 后续：真机回归 + release 签名 + 前台服务保活 + 内置 ffmpeg 抽帧 + 鸿蒙手表睡眠信号接入；在 Windows / macOS 机器上 PyInstaller/Briefcase 封装 `.exe` / `.dmg`；GitHub Actions 自动构建 |
 | 局域网上传同步 | v0.5.3 支持「上传端 → 接收端」推送；接收端需 `--host 0.0.0.0`；APK 仅可上传，不可作为接收端；无可信网络鉴权 | 后续：可选共享令牌、mDNS 发现、APK 前台服务局域网接收模式 |
 | 鉴权与多用户 | 仅面向本机/可信局域网，默认监听 `127.0.0.1`，无登录 | 对外开放前需加访问令牌与 HTTPS |
 | 功耗 | **本机由内嵌 PowerLens 直接采集**（电池/RAPL 可用则实测，否则 TDP 模型估算并明示 fidelity；虚拟机/容器无温度与 GPU 时显示 `—`）；其它设备功耗来自各平台遥测 + 局域网聚合的 PowerLens / HomeLens 节点。Android / iOS 端原生传感器采集随移动封装一起做 | 移动端原生功耗桥接；接入更多厂商开放平台后把空调/冰箱等大功率遥测也并入总功耗 |

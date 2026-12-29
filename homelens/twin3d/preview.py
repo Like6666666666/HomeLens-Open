@@ -9,27 +9,46 @@ import io
 import math
 import os
 import struct
+import sys
 import zlib
 from typing import Any
 
-# Pillow 懒加载：import homelens.twin3d.preview 本身绝不导入 PIL，
-# 避免 Android 上 Pillow 原生库加载慢 / 异常时拖垮整个服务启动。
-Image = ImageDraw = ImageFont = None  # type: ignore[assignment]
-_pil_state = 0  # 0=未尝试 1=可用 -1=不可用
+
+def _android_runtime() -> bool:
+    return bool(
+        os.environ.get("HOMELENS_ANDROID_BRIDGE") == "1"
+        or os.environ.get("ANDROID_ROOT")
+        or os.environ.get("ANDROID_DATA")
+        or "android" in sys.platform.lower()
+    )
 
 
-def _load_pil() -> bool:
-    global Image, ImageDraw, ImageFont, _pil_state
-    if _pil_state != 0:
-        return _pil_state > 0
-    try:
-        from PIL import Image as _Image, ImageDraw as _ImageDraw, ImageFont as _ImageFont
-    except Exception:  # noqa: BLE001 - 缺失/加载失败时降级为纯 Python 渲染
-        _pil_state = -1
-        return False
-    Image, ImageDraw, ImageFont = _Image, _ImageDraw, _ImageFont
+if _android_runtime():
+    # Android：Pillow 完全懒加载，import 本模块绝不触碰 PIL；
+    # 首次真正渲染 2D 预览时才导入，失败则退回纯 Python 渲染。
+    Image = ImageDraw = ImageFont = None  # type: ignore[assignment]
+    _pil_state = 0  # 0=未尝试 1=可用 -1=不可用
+
+    def _load_pil() -> bool:
+        global Image, ImageDraw, ImageFont, _pil_state
+        if _pil_state != 0:
+            return _pil_state > 0
+        try:
+            from PIL import Image as _Image, ImageDraw as _ImageDraw, ImageFont as _ImageFont
+        except Exception:  # noqa: BLE001 - 缺失/加载失败时降级为纯 Python 渲染
+            _pil_state = -1
+            return False
+        Image, ImageDraw, ImageFont = _Image, _ImageDraw, _ImageFont
+        _pil_state = 1
+        return True
+else:
+    # 桌面端（.exe / .dmg / CLI）：保持原逻辑，模块导入时直接加载 Pillow
+    from PIL import Image, ImageDraw, ImageFont  # type: ignore[no-redef]
+
     _pil_state = 1
-    return True
+
+    def _load_pil() -> bool:
+        return True
 
 
 from .furniture import PALETTE

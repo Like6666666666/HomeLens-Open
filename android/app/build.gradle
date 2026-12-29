@@ -11,8 +11,8 @@ android {
         applicationId "com.homelens.app"
         minSdk 24
         targetSdk 35
-        versionCode 8
-        versionName "0.5.5"
+        versionCode 9
+        versionName "0.5.6"
         ndk {
             // Python 3.12（Chaquopy 17）仅支持 64 位 ABI
             abiFilters "arm64-v8a", "x86_64"

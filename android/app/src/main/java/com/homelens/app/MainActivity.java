@@ -91,7 +91,7 @@ public class MainActivity extends Activity {
         ws.setMediaPlaybackRequiresUserGesture(false);
         ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         ws.setCacheMode(WebSettings.LOAD_DEFAULT);
-        ws.setUserAgentString(ws.getUserAgentString() + " HomeLensAndroid/0.5.5");
+        ws.setUserAgentString(ws.getUserAgentString() + " HomeLensAndroid/0.5.6");
         try {
             appVersion = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
         } catch (Exception ignored) {
@@ -116,7 +116,11 @@ public class MainActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String url) {
                 if (!bootFailed && serverPort > 0 && url != null && url.startsWith("http://127.0.0.1:" + serverPort)) {
+                    // 必须隐藏整个 splash 容器（含背景与 ProgressBar），只隐藏 statusView 会让转圈一直盖在网页上
+                    Object splashTag = statusView.getTag();
+                    if (splashTag instanceof View) ((View) splashTag).setVisibility(View.GONE);
                     statusView.setVisibility(View.GONE);
+                    if (progressBar != null) progressBar.setVisibility(View.GONE);
                     webView.setVisibility(View.VISIBLE);
                 }
             }
@@ -341,7 +345,8 @@ public class MainActivity extends Activity {
                 File dataDir = new File(getFilesDir(), "data");
                 // 启动 HomeLens HTTP 服务（Chaquopy 进程内，仅监听 127.0.0.1 随机端口）
                 writeBootStage(bootStageFile, "启动 HomeLens 本地服务…");
-                PyObject portObj = bridge.callAttr("start", dataDir.getAbsolutePath());
+                // 显式 defer_powerlens=true：先返回端口加载首屏，PowerLens 在后台线程启用
+                PyObject portObj = bridge.callAttr("start", dataDir.getAbsolutePath(), "127.0.0.1", 0, true);
                 int port = portObj.toInt();
                 serverPort = port;
                 runOnUiThread(() -> webView.loadUrl("http://127.0.0.1:" + port + "/"));

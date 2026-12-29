@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "homelens"
-version = "0.5.5"
+version = "0.5.6"
 description = "HomeLens（全屋镜）—— 1:1 全屋数字孪生 + 模块化智能家居控制（米家/华为/格力/海尔…可自由接入）"
 readme = "README.md"
 requires-python = ">=3.10"

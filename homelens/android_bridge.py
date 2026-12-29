@@ -106,6 +106,8 @@ def start(data_dir: str, host: str = "127.0.0.1", port: int = 0,
     _STAGE_FILE = data / "boot_stage.txt"
     if defer_powerlens is None:
         defer_powerlens = _is_android()
+    # 标记当前进程由 Android 启动桥拉起：server_bind 跳过 getfqdn，preview 延迟导入 PIL（桌面端不受影响）
+    os.environ["HOMELENS_ANDROID_BRIDGE"] = "1"
     _stage("准备数据目录…")
     os.environ["HOMELENS_DATA"] = str(data)
     # MainActivity 每 3 秒写入的电池 / 充电 / 亮屏状态（用于手机功耗总耗电与大肥鱼“玩手机”检测）

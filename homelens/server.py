@@ -142,9 +142,11 @@ class HomeLensServer(ThreadingHTTPServer):
     allow_reuse_address = True
 
     def server_bind(self) -> None:
-        # Python 3.12 的 HTTPServer.server_bind 会调用 socket.getfqdn(host)。
-        # Android 沙箱里对 127.0.0.1 做反向 DNS 解析可能长时间阻塞（或依赖不可用的 netd），
-        # 直接跳过，只用实际绑定地址填充 server_name / server_port。
+        # 仅 Android 启动桥（android_bridge 设置 HOMELENS_ANDROID_BRIDGE=1）跳过 Python 3.12
+        # HTTPServer.server_bind 里的 socket.getfqdn(host) 反向 DNS：Android 沙箱中可能长时间阻塞。
+        # 桌面端（.exe/.dmg/CLI）仍走标准库原实现。
+        if os.environ.get("HOMELENS_ANDROID_BRIDGE") != "1":
+            return super().server_bind()
         socketserver.TCPServer.server_bind(self)
         host, port = self.server_address[:2]
         self.server_name = str(host)
