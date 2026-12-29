@@ -1,12 +1,21 @@
-"""用 Pillow 绘制 2D 户型预览图（PNG），作为 house_v1 资产包的 preview.png。"""
+"""绘制 2D 户型预览图（PNG），作为 house_v1 资产包的 preview.png。
+
+优先用 Pillow 渲染（文字 / 抗锯齿更完整）；Pillow 只是可选依赖——缺失或加载失败时
+退回纯 Python 栅格化（矩形 / 多边形填充，无文字），保证 Android APK 等受限环境仍能启动服务。
+"""
 from __future__ import annotations
 
 import io
 import math
 import os
+import struct
+import zlib
 from typing import Any
 
-from PIL import Image, ImageDraw, ImageFont
+try:
+    from PIL import Image, ImageDraw, ImageFont
+except Exception:  # noqa: BLE001 - 缺失 Pillow 时降级为纯 Python 渲染，不阻断 homelens 启动
+    Image = ImageDraw = ImageFont = None  # type: ignore[assignment]
 
 from .furniture import PALETTE
 
@@ -14,6 +23,10 @@ _FONT_CANDIDATES = [
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Medium.ttc",
     "/usr/share/fonts/truetype/arphic/uming.ttc",
+    # Android（含 HarmonyOS 4.x / ColorOS 等 AOSP 兼容系统）自带中文字体
+    "/system/fonts/NotoSansCJK-Regular.ttc",
+    "/system/fonts/DroidSansFallbackFull.ttf",
+    "/system/fonts/DroidSansFallback.ttf",
     "/System/Library/Fonts/PingFang.ttc",
     "C:/Windows/Fonts/msyh.ttc",
 ]
@@ -25,7 +38,9 @@ _BOLD_CANDIDATES = [
 _ROOM_FILLS = ["#16283f", "#1b3049", "#1a2b45", "#203650", "#172a42"]
 
 
-def _font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+def _font(size: int, bold: bool = False) -> Any:
+    if ImageFont is None:
+        return None
     for path in (_BOLD_CANDIDATES if bold else _FONT_CANDIDATES):
         if os.path.exists(path):
             try:
@@ -61,7 +76,8 @@ def _poly_area(poly: list[list[float]]) -> float:
     return round(abs(total) / 2.0, 2)
 
 
-def render_preview(rooms: list[dict[str, Any]], items: list[dict[str, Any]]) -> bytes:
+def _layout(rooms: list[dict[str, Any]]) -> tuple[float, float, float, float, float, float, float, int, int, int, int]:
+    """计算画布尺寸与比例：返回 (min_x, max_x, min_z, max_z, span_x, span_z, scale, W, H, pad_l, pad_t)。"""
     xs = [p[0] for r in rooms for p in r.get("polygon", [])]
     zs = [p[1] for r in rooms for p in r.get("polygon", [])]
     if not xs or not zs:
@@ -73,6 +89,94 @@ def render_preview(rooms: list[dict[str, Any]], items: list[dict[str, Any]]) -> 
     pad_l, pad_t, pad_r, pad_b = 70, 96, 70, 70
     W = int(span_x * scale + pad_l + pad_r)
     H = int(span_z * scale + pad_t + pad_b)
+    return min_x, max_x, min_z, max_z, span_x, span_z, scale, W, H, pad_l, pad_t
+
+
+def _png_encode(width: int, height: int, pixels: bytearray) -> bytes:
+    """把 W×H×3 的 RGB 像素缓冲编码为 PNG（filter=0，zlib 压缩）。"""
+    def chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    stride = width * 3
+    raw = bytearray()
+    for y in range(height):
+        raw.append(0)
+        raw += pixels[y * stride:(y + 1) * stride]
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(bytes(raw), 6)) + chunk(b"IEND", b"")
+
+
+def _plain_fill_polygon(pixels: bytearray, W: int, H: int, pts: list[tuple[float, float]],
+                        rgb: tuple[int, int, int], alpha: int = 255) -> None:
+    """纯 Python 扫描线多边形填充（带 alpha 混合）。"""
+    if len(pts) < 3:
+        return
+    ys = [p[1] for p in pts]
+    top = max(0, int(math.floor(min(ys))))
+    bot = min(H - 1, int(math.ceil(max(ys))))
+    n = len(pts)
+    inv = 255 - alpha
+    r, g, b = rgb
+    for y in range(top, bot + 1):
+        yc = y + 0.5
+        xs = []
+        for i in range(n):
+            x1, y1 = pts[i]
+            x2, y2 = pts[(i + 1) % n]
+            if (y1 <= yc < y2) or (y2 <= yc < y1):
+                xs.append(x1 + (yc - y1) * (x2 - x1) / (y2 - y1))
+        xs.sort()
+        row = y * W * 3
+        for j in range(0, len(xs) - 1, 2):
+            xa = max(0, int(math.ceil(xs[j] - 0.5)))
+            xb = min(W - 1, int(math.floor(xs[j + 1] - 0.5)))
+            for x in range(xa, xb + 1):
+                o = row + x * 3
+                if alpha >= 255:
+                    pixels[o], pixels[o + 1], pixels[o + 2] = r, g, b
+                else:
+                    pixels[o] = (r * alpha + pixels[o] * inv) // 255
+                    pixels[o + 1] = (g * alpha + pixels[o + 1] * inv) // 255
+                    pixels[o + 2] = (b * alpha + pixels[o + 2] * inv) // 255
+
+
+def _render_preview_plain(rooms: list[dict[str, Any]], items: list[dict[str, Any]]) -> bytes:
+    """无 Pillow 的降级渲染：只有网格 / 房间与物品色块，不含文字。"""
+    min_x, max_x, min_z, max_z, span_x, span_z, scale, W, H, pad_l, pad_t = _layout(rooms)
+    ox, oz = float(pad_l), float(pad_t)
+    pixels = bytearray(bytes((10, 17, 32)) * (W * H))
+    grid = (120, 160, 200)
+    grid_a = 22
+    for gx in range(int(math.floor(min_x)), int(math.ceil(max_x)) + 1):
+        px = int(round(ox + (gx - min_x) * scale))
+        if 0 <= px < W:
+            for y in range(int(oz), min(H, int(oz + span_z * scale) + 1)):
+                o = (y * W + px) * 3
+                for k, c in enumerate(grid):
+                    pixels[o + k] = (c * grid_a + pixels[o + k] * (255 - grid_a)) // 255
+    for gz in range(int(math.floor(min_z)), int(math.ceil(max_z)) + 1):
+        pz = int(round(oz + (gz - min_z) * scale))
+        if 0 <= pz < H:
+            for x in range(int(ox), min(W, int(ox + span_x * scale) + 1)):
+                o = (pz * W + x) * 3
+                for k, c in enumerate(grid):
+                    pixels[o + k] = (c * grid_a + pixels[o + k] * (255 - grid_a)) // 255
+    for i, room in enumerate(rooms):
+        poly = [(ox + (p[0] - min_x) * scale, oz + (p[1] - min_z) * scale) for p in room.get("polygon", [])]
+        if len(poly) < 3:
+            continue
+        _plain_fill_polygon(pixels, W, H, poly, _hex(_ROOM_FILLS[i % len(_ROOM_FILLS)])[:3])
+    for it in items:
+        poly = _item_polygon(it, scale, ox - min_x * scale, oz - min_z * scale)
+        col = _hex(PALETTE.get(it.get("category", ""), "#9aa5b1"))[:3]
+        _plain_fill_polygon(pixels, W, H, poly, col, 210)
+    return _png_encode(W, H, pixels)
+
+
+def render_preview(rooms: list[dict[str, Any]], items: list[dict[str, Any]]) -> bytes:
+    if Image is None or ImageDraw is None:
+        return _render_preview_plain(rooms, items)
+    min_x, max_x, min_z, max_z, span_x, span_z, scale, W, H, pad_l, pad_t = _layout(rooms)
     img = Image.new("RGB", (W, H), "#0a1120")
     draw = ImageDraw.Draw(img, "RGBA")
     ox = pad_l + (span_x * scale - span_x * scale) / 2

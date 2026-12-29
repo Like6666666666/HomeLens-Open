@@ -87,7 +87,7 @@ public class MainActivity extends Activity {
         ws.setMediaPlaybackRequiresUserGesture(false);
         ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         ws.setCacheMode(WebSettings.LOAD_DEFAULT);
-        ws.setUserAgentString(ws.getUserAgentString() + " HomeLensAndroid/0.5.3");
+        ws.setUserAgentString(ws.getUserAgentString() + " HomeLensAndroid/0.5.4");
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -290,7 +290,7 @@ public class MainActivity extends Activity {
                     cur = cur.getCause();
                     depth++;
                 }
-                showStatus("HomeLens 启动失败\n\n" + sb + "\n\n请确认已安装 psutil 的 Android wheel，或重新构建 APK。", true);
+                showStatus("HomeLens 启动失败\n\n" + sb + "\n\n可能是 APK 缺少 Python 依赖（如 Pillow / psutil）。请安装最新版 APK；若仍失败，请截图此页反馈给开发者。", true);
             }
         }, "homelens-boot").start();
     }

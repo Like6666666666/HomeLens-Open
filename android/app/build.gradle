@@ -11,8 +11,8 @@ android {
         applicationId "com.homelens.app"
         minSdk 24
         targetSdk 35
-        versionCode 6
-        versionName "0.5.3"
+        versionCode 7
+        versionName "0.5.4"
         ndk {
             // Python 3.12（Chaquopy 17）仅支持 64 位 ABI
             abiFilters "arm64-v8a", "x86_64"
@@ -68,6 +68,9 @@ chaquopy {
         pip {
             // Chaquopy 官方 wheel 索引提供 Android 版 psutil（cp312 / android_24）
             install "psutil==7.1.3"
+            // twin3d/preview.py 用 Pillow 绘制 2D 户型预览图；缺失会导致服务启动即 ModuleNotFoundError: No module named 'PIL'
+            // Chaquopy 官方索引提供 pillow 11.0.0（cp312 / android_24，arm64-v8a 与 x86_64）
+            install "pillow==11.0.0"
         }
         // homelens 包含 web 静态资源，需要真实文件路径（server.py 用 Path(__file__).parent / "web"）
         extractPackages "homelens"

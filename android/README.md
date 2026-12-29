@@ -1,4 +1,4 @@
-# HomeLens Android APK（v0.5.3）
+# HomeLens Android APK（v0.5.4）
 
 把 HomeLens 全屋镜（含内嵌 PowerLens 电脑功耗 / 性能模块）封装为可独立运行的 Android APK：
 
@@ -9,12 +9,13 @@
 - **v0.5.1 新增**：① 手机功耗总耗电——`MainActivity` 每 3 秒把电量、充电状态、温度、亮屏状态写入 `filesDir/data/android_env.json`，`android_bridge` 通过 `HOMELENS_ANDROID_ENV` 交给 PowerLens 合并到本机节点，总览 / 功耗页 / 局域网设备表 / 手机设备详情展示；② DeepSeek 大肥鱼 3D 角色——按扫地机器人、手机亮屏、Steam 进程、夜深 23:00–06:00 自动切换状态；预留 `POST /api/fish/signal` 接收后续鸿蒙手表睡眠信号（`watch_sleep` 穿睡衣盖被子睡觉 💤）；③ 右上角 UA 更新为 `HomeLensAndroid/0.5.1`。
 - **v0.5.2 更新**：DeepSeek 大肥鱼三视图立牌式 3D 角色——`web/static/bigfish/` 内 `front.png` / `side.png` / `back.png` 为透明立绘，`sleep.png` 为同角色睡衣限定立绘；前端 `fish3d.js` 以三向立牌 + 3D 蓬松被子 / 枕头 / 道具呈现，APK 内离线可用。
 - **v0.5.3 更新**：功耗页新增「局域网功耗上传同步」卡片。同一 Wi-Fi 下电脑端用 `python -m homelens serve --host 0.0.0.0` 启动作为接收端，APK 在功耗页点「检测局域网」发现电脑（或手动填 `电脑IP:8765`）→「立即上传」/ 开启自动上传，即可把手机功耗、电量、亮屏状态、今日耗电同步到电脑端 HomeLens，电脑端并入总功耗、手机总耗电卡片并联动大肥鱼（亮屏 → 玩手机）。APK 内置服务仍只监听 `127.0.0.1`，只能作为上传端，不能作为接收端；右上角 UA 更新为 `HomeLensAndroid/0.5.3`。
+- **v0.5.4 修复（启动崩溃 `ModuleNotFoundError: No module named 'PIL'`）**：`homelens/twin3d/preview.py` 在包导入时就会 `from PIL import Image...`，而 v0.3.0–v0.5.3 的 `chaquopy.pip` 只装了 `psutil`，APK 内没有 Pillow，导致服务启动即失败（与 HarmonyOS 4.x / ColorOS 无关，所有 Android 机型都会中招）。本版在 `app/build.gradle` 增加 `install "pillow==11.0.0"`（Chaquopy 官方索引 `cp312 / android_24`，arm64-v8a 与 x86_64 原生库已打入 APK）；同时把 `preview.py` 的 Pillow 导入改为可选并新增纯 Python PNG 降级渲染，即使 Pillow 加载异常也不会阻断启动；补充 Android 系统中文字体路径 `/system/fonts/NotoSansCJK-Regular.ttc` 等；启动失败提示改为通用文案；UA 更新为 `HomeLensAndroid/0.5.4`。
 - **内嵌 PowerLens**：psutil 7.1.3 Android wheel（`cp312 / android_24`，arm64-v8a 与 x86_64）采集手机/平板本机功耗与性能；手机电池的 `/sys/class/power_supply` 若可读会走实测 / 半实测，否则回退到模型估算；同时监听 UDP 48770 与其他 HomeLens / PowerLens 节点互相发现并聚合全域总功耗（MainActivity 已申请 `MulticastLock`）。
 
 ## 产物
 
-- `dist/HomeLens-v0.5.3.apk`（构建后同时复制到项目根 `HomeLens-v0.5.3.apk`）
-- 包名：`com.homelens.app`；版本：`0.5.3`（versionCode 6）；minSdk 24（Android 7.0+）；targetSdk 35
+- `dist/HomeLens-v0.5.4.apk`（构建后同时复制到项目根 `HomeLens-v0.5.4.apk`）
+- 包名：`com.homelens.app`；版本：`0.5.4`（versionCode 7）；minSdk 24（Android 7.0+）；targetSdk 35
 - 架构：`arm64-v8a`、`x86_64`（Python 3.12 仅支持 64 位）
 - 签名：Android Debug 签名（`apksigner` 校验通过，v2 签名）；自用侧载安装，上架需换正式签名
 
@@ -33,7 +34,7 @@
 cd android
 ANDROID_HOME=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 ./build_apk.sh
 # 或：./gradlew assembleDebug
-# 产物：app/build/outputs/apk/debug/app-debug.apk → dist/HomeLens-v0.5.3.apk
+# 产物：app/build/outputs/apk/debug/app-debug.apk → dist/HomeLens-v0.5.4.apk
 ```
 
 构建时 Gradle 任务 `syncPython` 会把仓库里的 `homelens/` 包（含 `web/`、内嵌 `powerlens/` 与 `assets/sample_house.zip`）同步到 `app/build/generated/python/homelens/`，无需维护两份源码。`chaquopy.extractPackages("homelens")` 保证 APK 首次导入时把包（含 `web/index.html`、`static/power.js`、`assets/sample_house.zip` 等）解压到真实文件系统，`server.py` 的 `Path(__file__).parent / "web"` 可直接读取。
@@ -41,7 +42,7 @@ ANDROID_HOME=/path/to/android-sdk JAVA_HOME=/path/to/jdk17 ./build_apk.sh
 ## 安装
 
 ```bash
-adb install -r HomeLens-v0.5.3.apk
+adb install -r HomeLens-v0.5.4.apk
 ```
 
 或把 APK 发到手机（Android 7.0+，64 位），在文件管理器里点击安装并允许「安装未知来源应用」。首次打开会花几秒初始化 Python 运行时（显示「正在启动本地服务…」），随后进入 HomeLens 总览。数据保存在应用私有目录 `filesDir/data`（卸载会清除；重开应用自动重启本地服务，平台配置 / 户型 / 节点身份保留在应用内）。
