@@ -1,3 +1,3 @@
 """HomeLens（全屋镜）—— 全屋数字孪生 + 模块化智能家居控制。"""
-__version__ = "0.5.4"
+__version__ = "0.5.5"
 APP_NAME = "HomeLens"

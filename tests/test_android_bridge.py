@@ -5,6 +5,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 import urllib.request
 from pathlib import Path
@@ -80,6 +81,25 @@ class AndroidBridgeTests(unittest.TestCase):
         self.assertEqual(cfg2.get("bundled_house", {}).get("tag"), "sample-v1")
 
         android_bridge.stop()
+
+    def test_deferred_powerlens_enables_in_background(self):
+        """Android 启动桥的延迟 PowerLens 模式：端口先返回、功耗模块随后台线程启用，阶段文件可读。"""
+        port = android_bridge.start(self.tmp.name, defer_powerlens=True)
+        base = f"http://127.0.0.1:{port}"
+        health = json.load(urllib.request.urlopen(base + "/api/health", timeout=5))
+        self.assertEqual(health["app"], "HomeLens")
+        # PowerLens 在后台线程启用，轮询等待就绪
+        info = {}
+        deadline = time.time() + 10
+        while time.time() < deadline:
+            info = json.load(urllib.request.urlopen(base + "/api/powerlens/info", timeout=5))
+            if info.get("available") is True:
+                break
+            time.sleep(0.1)
+        self.assertTrue(info.get("available"), info)
+        self.assertEqual(info.get("home_app"), "HomeLens")
+        stage = (Path(self.tmp.name) / "boot_stage.txt").read_text(encoding="utf-8")
+        self.assertIn("服务已就绪", stage)
 
 
 if __name__ == "__main__":

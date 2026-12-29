@@ -60,6 +60,10 @@ public class MainActivity extends Activity {
     private volatile boolean bootFailed = false;
     private Handler envHandler;
     private Runnable envTicker;
+    private Handler bootHandler;
+    private Runnable bootTicker;
+    private String appVersion = "";
+    private File bootStageFile;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -87,7 +91,13 @@ public class MainActivity extends Activity {
         ws.setMediaPlaybackRequiresUserGesture(false);
         ws.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
         ws.setCacheMode(WebSettings.LOAD_DEFAULT);
-        ws.setUserAgentString(ws.getUserAgentString() + " HomeLensAndroid/0.5.4");
+        ws.setUserAgentString(ws.getUserAgentString() + " HomeLensAndroid/0.5.5");
+        try {
+            appVersion = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (Exception ignored) {
+            appVersion = "";
+        }
+        bootStageFile = new File(new File(getFilesDir(), "data"), "boot_stage.txt");
 
         webView.setWebViewClient(new WebViewClient() {
             @Override
@@ -152,7 +162,7 @@ public class MainActivity extends Activity {
         statusView.setTextSize(15f);
         statusView.setGravity(Gravity.CENTER);
         statusView.setLineSpacing(0f, 1.35f);
-        statusView.setText("HomeLens 全屋镜\n\n正在启动本地服务…\n首次启动会初始化 Python 运行时（约几秒）");
+        statusView.setText("HomeLens v" + appVersion + "\n\n正在启动本地服务…\n首次启动会初始化 Python 运行时（约 5–20 秒）");
         splash.addView(statusView, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
         progressBar = new ProgressBar(this);
@@ -166,6 +176,7 @@ public class MainActivity extends Activity {
         acquireMulticastLock();
         writeAndroidEnv();
         startAndroidEnvTicker();
+        startBootStageTicker();
         bootPython();
     }
 
@@ -227,6 +238,56 @@ public class MainActivity extends Activity {
         envHandler.postDelayed(envTicker, 3000);
     }
 
+    private static void writeBootStage(File file, String text) {
+        if (file == null) return;
+        try {
+            File dir = file.getParentFile();
+            if (dir != null && !dir.exists()) dir.mkdirs();
+            try (FileOutputStream fos = new FileOutputStream(file)) {
+                fos.write(text.getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static String readBootStage(File file) {
+        if (file == null || !file.exists()) return null;
+        try {
+            byte[] buf = new byte[(int) Math.min(file.length(), 4096)];
+            try (java.io.FileInputStream fis = new java.io.FileInputStream(file)) {
+                int n = fis.read(buf);
+                if (n <= 0) return null;
+                return new String(buf, 0, n, StandardCharsets.UTF_8).trim();
+            }
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    /** 每 400ms 读取 Python 启动桥写入的 boot_stage.txt，把当前启动阶段显示在启动页上，便于真机定位卡点。 */
+    private void startBootStageTicker() {
+        if (bootHandler == null) bootHandler = new Handler(Looper.getMainLooper());
+        bootTicker = new Runnable() {
+            @Override
+            public void run() {
+                if (!bootFailed && statusView != null) {
+                    Object tag = statusView.getTag();
+                    boolean splashVisible = tag instanceof View && ((View) tag).getVisibility() == View.VISIBLE;
+                    if (splashVisible) {
+                        String stage = readBootStage(bootStageFile);
+                        if (stage != null && !stage.isEmpty()) {
+                            String ver = appVersion.isEmpty() ? "" : " v" + appVersion;
+                            statusView.setText("HomeLens" + ver + "\n\n正在启动本地服务…\n" + stage
+                                    + "\n\n首次启动会初始化 Python 运行时（约 5–20 秒）");
+                        }
+                    }
+                }
+                if (bootHandler != null && bootTicker == this) bootHandler.postDelayed(this, 400);
+            }
+        };
+        bootHandler.postDelayed(bootTicker, 400);
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -273,10 +334,13 @@ public class MainActivity extends Activity {
         final Context appContext = getApplicationContext();
         new Thread(() -> {
             try {
+                writeBootStage(bootStageFile, "初始化 Python 运行时…");
                 if (!Python.isStarted()) Python.start(new AndroidPlatform(appContext));
+                writeBootStage(bootStageFile, "加载 HomeLens 启动桥…");
                 PyObject bridge = Python.getInstance().getModule("homelens.android_bridge");
                 File dataDir = new File(getFilesDir(), "data");
                 // 启动 HomeLens HTTP 服务（Chaquopy 进程内，仅监听 127.0.0.1 随机端口）
+                writeBootStage(bootStageFile, "启动 HomeLens 本地服务…");
                 PyObject portObj = bridge.callAttr("start", dataDir.getAbsolutePath());
                 int port = portObj.toInt();
                 serverPort = port;
@@ -332,6 +396,12 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        try {
+            if (bootHandler != null && bootTicker != null) bootHandler.removeCallbacks(bootTicker);
+            bootHandler = null;
+            bootTicker = null;
+        } catch (Exception ignored) {
+        }
         try {
             if (envHandler != null && envTicker != null) envHandler.removeCallbacks(envTicker);
             envHandler = null;

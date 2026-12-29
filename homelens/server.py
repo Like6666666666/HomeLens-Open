@@ -6,6 +6,7 @@ import mimetypes
 import os
 import queue
 import re
+import socketserver
 import sys
 import threading
 import time
@@ -92,6 +93,33 @@ class HomeLensApp:
         if self.power is not None and self.auto_start:
             self.power.start(http_port=self._powerlens_port, bind_host=bind_host)
 
+    def enable_powerlens(self, *, http_port: int = 0, bind_host: str | None = None,
+                         interval: float = 1.0, lan: bool = True,
+                         udp_port: int | None = None) -> None:
+        """延迟启用内嵌 PowerLens（Android 启动桥用）。
+
+        在服务端口绑定、首屏返回之后再于后台线程调用，把 psutil / 网卡枚举 / UDP 监听等
+        可能较慢或受限的初始化移出启动关键路径；重复调用幂等。
+        """
+        if self.power is not None:
+            return
+        self.power = PowerService(
+            self.store.root / "powerlens",
+            http_port=int(http_port or 0),
+            interval=interval,
+            lan=bool(lan),
+            udp_port=udp_port,
+        )
+        self.services["power"] = self.power
+        self.core.services["power"] = self.power
+        try:
+            self.fish.power = self.power
+        except Exception:  # noqa: BLE001
+            pass
+        self._powerlens_port = int(http_port or 0)
+        if self.auto_start:
+            self.power.start(http_port=self._powerlens_port, bind_host=bind_host)
+
     def stop(self) -> None:
         self.core.stop()
         self.ai.stop()
@@ -112,6 +140,15 @@ class HomeLensApp:
 class HomeLensServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+
+    def server_bind(self) -> None:
+        # Python 3.12 的 HTTPServer.server_bind 会调用 socket.getfqdn(host)。
+        # Android 沙箱里对 127.0.0.1 做反向 DNS 解析可能长时间阻塞（或依赖不可用的 netd），
+        # 直接跳过，只用实际绑定地址填充 server_name / server_port。
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = str(host)
+        self.server_port = int(port)
 
     def __init__(self, addr: tuple[str, int], app: HomeLensApp) -> None:
         self.app = app

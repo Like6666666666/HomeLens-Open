@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "homelens"
-version = "0.5.4"
+version = "0.5.5"
 description = "HomeLens（全屋镜）—— 1:1 全屋数字孪生 + 模块化智能家居控制（米家/华为/格力/海尔…可自由接入）"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -16,9 +16,9 @@ classifiers = [
     "Operating System :: OS Independent",
     "Topic :: Home Automation",
 ]
-# 运行时第三方依赖仅 psutil：仅内嵌 PowerLens 采集器使用；缺失时自动降级（其它模块仍为纯标准库）
+# 运行时第三方依赖：psutil（内嵌 PowerLens 采集器，缺失时自动降级）；Pillow（仅 2D 户型预览图用，懒加载，缺失时退回纯 Python 渲染）
 # ffmpeg 为可选外部命令，仅「走位视频」来源需要
-dependencies = ["psutil>=5.9"]
+dependencies = ["psutil>=5.9", "Pillow>=10"]
 
 [project.optional-dependencies]
 dev = ["playwright>=1.40"]

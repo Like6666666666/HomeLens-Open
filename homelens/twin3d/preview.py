@@ -12,10 +12,25 @@ import struct
 import zlib
 from typing import Any
 
-try:
-    from PIL import Image, ImageDraw, ImageFont
-except Exception:  # noqa: BLE001 - 缺失 Pillow 时降级为纯 Python 渲染，不阻断 homelens 启动
-    Image = ImageDraw = ImageFont = None  # type: ignore[assignment]
+# Pillow 懒加载：import homelens.twin3d.preview 本身绝不导入 PIL，
+# 避免 Android 上 Pillow 原生库加载慢 / 异常时拖垮整个服务启动。
+Image = ImageDraw = ImageFont = None  # type: ignore[assignment]
+_pil_state = 0  # 0=未尝试 1=可用 -1=不可用
+
+
+def _load_pil() -> bool:
+    global Image, ImageDraw, ImageFont, _pil_state
+    if _pil_state != 0:
+        return _pil_state > 0
+    try:
+        from PIL import Image as _Image, ImageDraw as _ImageDraw, ImageFont as _ImageFont
+    except Exception:  # noqa: BLE001 - 缺失/加载失败时降级为纯 Python 渲染
+        _pil_state = -1
+        return False
+    Image, ImageDraw, ImageFont = _Image, _ImageDraw, _ImageFont
+    _pil_state = 1
+    return True
+
 
 from .furniture import PALETTE
 
@@ -174,7 +189,7 @@ def _render_preview_plain(rooms: list[dict[str, Any]], items: list[dict[str, Any
 
 
 def render_preview(rooms: list[dict[str, Any]], items: list[dict[str, Any]]) -> bytes:
-    if Image is None or ImageDraw is None:
+    if not _load_pil() or Image is None or ImageDraw is None:
         return _render_preview_plain(rooms, items)
     min_x, max_x, min_z, max_z, span_x, span_z, scale, W, H, pad_l, pad_t = _layout(rooms)
     img = Image.new("RGB", (W, H), "#0a1120")
