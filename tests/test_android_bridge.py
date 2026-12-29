@@ -1,0 +1,86 @@
+"""Android APK 启动桥（homelens.android_bridge）测试：模拟 Chaquopy 调用 start(dataDir) 后的进程内服务。"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import unittest
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from homelens import __version__, android_bridge  # noqa: E402
+
+
+class AndroidBridgeTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="homelens-android-")
+        self._old_env = os.environ.get("HOMELENS_POWERLENS_LAN")
+        os.environ["HOMELENS_POWERLENS_LAN"] = "0"
+        android_bridge.stop()
+
+    def tearDown(self):
+        android_bridge.stop()
+        if self._old_env is None:
+            os.environ.pop("HOMELENS_POWERLENS_LAN", None)
+        else:
+            os.environ["HOMELENS_POWERLENS_LAN"] = self._old_env
+        self.tmp.cleanup()
+
+    def test_start_serves_full_ui_and_embedded_powerlens(self):
+        port = android_bridge.start(self.tmp.name)
+        self.assertGreater(port, 0)
+        self.assertTrue(android_bridge.running())
+        # 重复调用返回同一端口（Activity 重建 / 二次启动不会重复占用资源）
+        self.assertEqual(android_bridge.start(self.tmp.name), port)
+        base = f"http://127.0.0.1:{port}"
+
+        health = json.load(urllib.request.urlopen(base + "/api/health", timeout=5))
+        self.assertEqual(health["app"], "HomeLens")
+        self.assertEqual(health["version"], __version__)
+        self.assertTrue(health["powerlens_embedded"])
+        self.assertTrue(health["powerlens_available"])
+
+        # APK 首次启动自动导入随包附带的示例三居室户型（5 空间 / 23 物品）
+        house_payload = json.load(urllib.request.urlopen(base + "/api/house", timeout=5))
+        house = house_payload.get("house") or {}
+        self.assertIn("示例三居室", house.get("name", ""))
+        self.assertEqual(house.get("stats", {}).get("rooms"), 5)
+        self.assertEqual(house.get("stats", {}).get("items"), 23)
+        first_house_id = house.get("id")
+
+        with urllib.request.urlopen(base + "/", timeout=5) as resp:
+            html = resp.read().decode("utf-8")
+        self.assertIn("HomeLens", html)
+        self.assertIn("page-power", html)
+        for path in ("/static/power.js", "/static/power.css", "/static/vendor/three/three.module.js"):
+            with urllib.request.urlopen(base + path, timeout=5) as resp:
+                self.assertEqual(resp.status, 200)
+                self.assertGreater(len(resp.read()), 1000)
+
+        info = json.load(urllib.request.urlopen(base + "/api/powerlens/info", timeout=5))
+        self.assertTrue(info["embedded"])
+        self.assertEqual(info["home_app"], "HomeLens")
+        snap = json.load(urllib.request.urlopen(base + "/api/powerlens/snapshot", timeout=8))
+        self.assertGreater(snap["power"]["total_w"], 0)
+
+        android_bridge.stop()
+        self.assertFalse(android_bridge.running())
+
+        # 同一数据目录再次启动不会重复导入或覆盖已导入的户型
+        port2 = android_bridge.start(self.tmp.name)
+        self.assertGreater(port2, 0)
+        base2 = f"http://127.0.0.1:{port2}"
+        house2 = (json.load(urllib.request.urlopen(base2 + "/api/house", timeout=5)).get("house") or {})
+        self.assertEqual(house2.get("id"), first_house_id)
+        cfg2 = json.loads((Path(self.tmp.name) / "config.json").read_text(encoding="utf-8"))
+        self.assertEqual(cfg2.get("bundled_house", {}).get("tag"), "sample-v1")
+
+        android_bridge.stop()
+
+
+if __name__ == "__main__":
+    unittest.main()

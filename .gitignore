@@ -1,0 +1,19 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# HomeLens 运行数据（配置、户型包、任务、上传、示例）
+data/
+/homelens/data/
+
+# 测试与临时产物
+.pytest_cache/
+*.log
+.DS_Store
+dist/
+

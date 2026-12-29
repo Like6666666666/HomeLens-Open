@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HomeLens · 全屋镜</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c1a2e'/%3E%3Cpath d='M14 32 32 16l18 16v18H38V37H26v13H14z' fill='%232dd4bf'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="/static/power.css">
+  <script type="importmap">
+    {"imports": {"three": "/static/vendor/three/three.module.js"}}
+  </script>
+</head>
+<body>
+<div id="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="brand-logo">
+        <svg viewBox="0 0 32 32" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round">
+          <path d="M4 15 16 5l12 10"/><path d="M7 13.5V27h7v-7h4v7h7V13.5"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-name">HomeLens</div>
+        <div class="brand-sub">全屋镜 · 数字孪生</div>
+      </div>
+    </div>
+    <nav class="nav" id="nav">
+      <button data-tab="dashboard" class="active">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+        <span>总览</span>
+      </button>
+      <button data-tab="twin">
+        <svg viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5"/><path d="M12 12v10"/></svg>
+        <span>3D 全屋</span>
+      </button>
+      <button data-tab="devices">
+        <svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="12" cy="12" r="3"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3"/></svg>
+        <span>设备</span>
+      </button>
+      <button data-tab="power">
+        <svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7l1-8z"/></svg>
+        <span>功耗 / 性能</span>
+      </button>
+      <button data-tab="access">
+        <svg viewBox="0 0 24 24"><path d="M9 3v4M15 3v4"/><path d="M7 7h10v4a5 5 0 0 1-10 0z"/><path d="M12 16v5"/></svg>
+        <span>接入中心</span>
+      </button>
+      <button data-tab="studio">
+        <svg viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5z"/><path d="M3 12l9 5 9-5"/><path d="M3 16l9 5 9-5"/></svg>
+        <span>3D 生成</span>
+      </button>
+    </nav>
+    <div class="sidebar-foot">
+      <div class="pill" id="global-status"><span class="dot"></span><span id="global-status-text">连接中…</span></div>
+      <div class="ver">HomeLens v0.5.3<br>M0–M3 · 内嵌 PowerLens</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div>
+        <h1 id="page-title">总览</h1>
+        <div class="sub" id="page-sub">全屋状态一目了然</div>
+      </div>
+      <div class="top-actions">
+        <span class="chip" id="house-chip">未导入户型</span>
+        <span class="chip" id="plat-chip">0 个平台接入</span>
+      </div>
+    </header>
+
+    <!-- ============================================================ 总览 -->
+    <section class="page active" id="page-dashboard">
+      <div class="stat-grid" id="dash-stats"></div>
+      <div class="dash-grid">
+        <div class="card">
+          <div class="card-head">
+            <div><h2>房间与物品</h2><div class="card-sub" id="dash-rooms-sub">数字孪生户型</div></div>
+            <button class="btn ghost sm" data-goto="studio">去生成户型</button>
+          </div>
+          <div id="dash-rooms"></div>
+        </div>
+        <div class="col-stack">
+          <div class="card">
+            <div class="card-head"><div><h2>平台连接状态</h2><div class="card-sub">模块化接入：可全关、只接一个或多个</div></div>
+              <button class="btn ghost sm" data-goto="access">接入中心</button></div>
+            <div id="dash-platforms"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><h2>全屋实时功耗构成</h2><div class="card-sub" id="dash-power-sub">来自各平台 power_w + PowerLens 节点</div></div></div>
+            <div id="dash-power"></div>
+          </div>
+          <div class="card pc-card">
+            <div class="card-head">
+              <div><h2>电脑功耗与性能</h2><div class="card-sub">内嵌 PowerLens · 本机 + 局域网节点</div></div>
+              <button class="btn ghost sm" data-goto-tab="power">查看详情</button>
+            </div>
+            <div id="dash-pc"><div class="hint">正在读取本机功耗与性能…</div></div>
+          </div>
+          <div class="card phone-card" id="dash-phone-card">
+            <div class="card-head">
+              <div><h2>📱 手机功耗总耗电</h2><div class="card-sub">Android / 鸿蒙 / iOS 手机节点 · 实时功耗 + 今日总耗电 + 电量</div></div>
+              <button class="btn ghost sm" data-goto-tab="power">查看详情</button>
+            </div>
+            <div id="dash-phone"><div class="hint">正在读取手机功耗…</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ 3D 全屋 -->
+    <section class="page" id="page-twin">
+      <div class="twin-layout">
+        <div class="twin-stage card">
+          <div class="twin-toolbar">
+            <div class="seg" id="twin-view-btns">
+              <button data-view="iso" class="active">45° 视角</button>
+              <button data-view="orbit">360° 环绕</button>
+              <button data-view="top">俯视</button>
+              <button data-view="reset">重置</button>
+            </div>
+            <label class="check"><input type="checkbox" id="twin-show-labels" checked><span>房间标签</span></label>
+            <label class="check"><input type="checkbox" id="twin-only-bound"><span>仅显示已绑定</span></label>
+            <a class="btn ghost sm" href="/api/house/sample.zip" download>下载示例包</a>
+          </div>
+          <div class="twin-canvas-wrap" id="twin-canvas-wrap">
+            <canvas id="twin-canvas"></canvas>
+            <div class="room-labels" id="room-labels"></div>
+            <div class="fish-hud" id="fish-hud" hidden></div>
+            <div class="twin-hint" id="twin-hint">360° 拖拽旋转 · 滚轮缩放 · 右键平移 · 点击设备/物品聚焦房间与模型 · 点击大肥鱼看它在干嘛</div>
+            <div class="twin-empty" id="twin-empty">
+              <div class="empty-ico">🏠</div>
+              <h3>还没有导入 3D 户型</h3>
+              <p>可以用「3D 生成」一键生成示例三居室、上传扫描 JSON / 走位视频，或直接导入 house_v1 资产包。</p>
+              <div class="row gap">
+                <button class="btn primary" data-goto="studio">去 3D 生成</button>
+                <button class="btn ghost" id="twin-empty-import">导入 house_v1.zip</button>
+              </div>
+              <input type="file" id="twin-zip-input" accept=".zip" hidden>
+            </div>
+            <div class="twin-loading" id="twin-loading" hidden><span class="spinner"></span> 正在加载 3D 场景…</div>
+          </div>
+        </div>
+        <aside class="twin-side card" id="twin-side"></aside>
+      </div>
+    </section>
+
+    <!-- ============================================================ 设备 -->
+    <section class="page" id="page-devices">
+      <div class="card toolbar-card">
+        <div class="row wrap gap">
+          <input class="input" id="dev-search" placeholder="搜索设备名称 / 房间…" style="max-width:250px">
+          <select class="input" id="dev-platform-filter"><option value="all">全部平台</option></select>
+          <select class="input" id="dev-category-filter"><option value="all">全部类别</option></select>
+          <span class="grow"></span>
+          <span class="muted" id="dev-count-label"></span>
+        </div>
+      </div>
+      <div id="devices-grid" class="device-grid"></div>
+    </section>
+
+    <!-- ============================================================ 接入中心 -->
+    <section class="page" id="page-access">
+      <div class="banner">
+        <div class="banner-ico">🧩</div>
+        <div>
+          <b>模块化接入：一个都不接、只接一个、或多个同时接，都可以。</b>
+          <span>核心层不依赖任何品牌；每个平台是独立适配器，独立配置、独立启停、故障隔离。关闭全部平台时，3D 户型、物品与本地 PowerLens 仍可正常使用。</span>
+        </div>
+      </div>
+      <h2 class="section-title">智能家居平台 <span class="title-count" id="access-platform-count"></span></h2>
+      <div class="access-grid" id="access-platforms"></div>
+      <h2 class="section-title">3D AI 模型服务（MCP） <span class="title-count">生成管线可插拔后端</span></h2>
+      <div class="access-grid" id="access-providers"></div>
+    </section>
+
+    <!-- ============================================================ 3D 生成 -->
+    <section class="page" id="page-studio">
+      <div class="studio-grid">
+        <div class="col-stack">
+          <div class="card">
+            <div class="card-head"><div><h2>生成 3D 户型</h2><div class="card-sub">输入 → MCP 3D AI → house_v1.zip → 导入全屋</div></div></div>
+            <div class="steps-strip">
+              <span>① 输入</span><i>→</i><span>② 抽帧 / 解析</span><i>→</i><span>③ 3D AI MCP</span><i>→</i><span>④ 校验打包</span><i>→</i><span>⑤ 导入 3D</span>
+            </div>
+            <div class="field">
+              <label>生成来源</label>
+              <div class="seg wide" id="studio-kind">
+                <button data-kind="demo" class="active">示例户型（一键）</button>
+                <button data-kind="scan">3D 扫描 JSON</button>
+                <button data-kind="video">走位视频录制</button>
+              </div>
+            </div>
+            <div class="field">
+              <label>3D 生成服务（在接入中心配置）</label>
+              <select class="input" id="studio-provider"></select>
+            </div>
+            <div id="studio-source-panel"></div>
+            <div class="row gap" style="margin-top:16px">
+              <button class="btn primary" id="studio-start">开始生成</button>
+              <span class="muted small" id="studio-hint"></span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><div><h2>直接导入 house_v1 资产包</h2><div class="card-sub">由其他 3D AI 工具 / Blender / 扫描 App 生成的 zip</div></div></div>
+            <div class="row gap wrap">
+              <input type="file" id="studio-zip-file" accept=".zip" class="input" style="max-width:300px">
+              <button class="btn" id="studio-zip-import">校验并导入</button>
+              <a class="btn ghost sm" href="/api/house/scan-example.json" download>示例扫描 JSON</a>
+              <a class="btn ghost sm" href="/api/house/sample.zip" download>示例 house_v1.zip</a>
+            </div>
+            <p class="hint">资产包规范：manifest.json + floorplan.json + objects/objects.json + scene/house.glb + objects/*.glb（+ preview.png）。单位米、Y 轴向上；导入前会做路径安全、字段与 GLB 完整性校验。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><div><h2>最近任务</h2><div class="card-sub">生成历史</div></div></div>
+            <div id="studio-jobs-list" class="jobs-list"></div>
+          </div>
+        </div>
+
+        <div class="col-stack">
+          <div class="card job-card" id="studio-job-card">
+            <div class="card-head"><div><h2>当前任务</h2><div class="card-sub" id="job-sub">尚未创建任务</div></div></div>
+            <div id="job-panel"><div class="empty small-empty"><div class="empty-ico">🧊</div><p>选择左侧来源与生成服务，点击「开始生成」。</p></div></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><div><h2>接入外部 3D AI MCP 的约定</h2></div></div>
+            <ul class="doc-list">
+              <li>协议：MCP Streamable HTTP（JSON-RPC 2.0），支持 <code>application/json</code> 与 <code>text/event-stream</code>。</li>
+              <li>物体生成工具返回 JSON 文本：<code>{"glb_base64": "..."}</code> 或 <code>{"glb_url": "https://..."}</code>。</li>
+              <li>已适配 <code>category / label / size / views</code> 参数；真实多视角 3D 服务（Hunyuan3D / Tripo / Meshy 等）的 MCP 可经自定义服务接入。</li>
+              <li>视频识别工具（可选）返回 <code>{rooms, walls, objects, recognition}</code>；Mock 服务的 <code>analyze_walkthrough</code> 是演示识别器。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================ 功耗 / 性能（内嵌 PowerLens） -->
+    <section class="page" id="page-power">
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#63f0be" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />
+      </svg>
+    </div>
+    <div>
+      <h1>PowerLens <span class="pl-embed-tag">内嵌版</span></h1>
+      <p id="hostLine">正在连接采集器…</p>
+    </div>
+  </div>
+  <div class="topmeta">
+    <span class="pill" id="platformPill">—</span>
+    <span class="pill" id="lanPill">局域网 —</span>
+    <span class="pill" id="fidelityPill">—</span>
+    <span class="pill" id="uptimePill">—</span>
+    <select class="pill select" id="intervalSel" title="采样周期">
+      <option value="0.5">0.5s</option>
+      <option value="1" selected>1s</option>
+      <option value="2">2s</option>
+      <option value="5">5s</option>
+    </select>
+    <span class="conn" id="conn"><i></i><span>连接中</span></span>
+  </div>
+</header>
+
+<div class="pl-main">
+  <!-- 手机功耗总耗电：Android / 鸿蒙 / iOS 手机节点汇总 -->
+  <section class="card phone-power-card" id="phoneCard">
+    <div class="card-head">
+      <h2>📱 手机功耗总耗电</h2>
+      <span class="sub" id="phoneStatus">正在读取手机节点…</span>
+    </div>
+    <div class="phone-stats" id="phoneStats"></div>
+    <div class="phone-list" id="phoneList"></div>
+  </section>
+
+  <!-- 局域网总览：所有设备的检测结果与总功耗 -->
+  <section class="card lan-card" id="lanCard">
+    <div class="card-head">
+      <h2>局域网设备与总功耗</h2>
+      <span class="sub" id="lanStatus">正在发现局域网设备…</span>
+    </div>
+    <div class="lan-stats">
+      <div class="stat stat-hero">
+        <span>全域总功耗</span>
+        <b><em id="lanTotalW">0.0</em><small>W</small></b>
+        <small id="lanModes">—</small>
+      </div>
+      <div class="stat"><span>在线设备</span><b id="lanOnline">—</b><small id="lanPlatforms">—</small></div>
+      <div class="stat"><span>平均 CPU 负载</span><b id="lanAvgCpu">—</b><small id="lanPeakCpu">—</small></div>
+      <div class="stat"><span>内存总占用</span><b id="lanMem">—</b><small id="lanMemSub">—</small></div>
+      <div class="stat"><span>网络吞吐</span><b id="lanNet">—</b><small>↓ 下行 / ↑ 上行 MB/s</small></div>
+      <div class="stat"><span>今日总能耗</span><b id="lanTodayWh">—</b><small id="lanCost">—</small></div>
+    </div>
+    <div class="lan-body">
+      <div class="lan-main">
+        <div class="table-scroll">
+          <table class="lan-table">
+            <thead>
+              <tr>
+                <th>设备</th><th>地址</th><th>平台</th><th>功耗</th>
+                <th>CPU</th><th>内存</th><th>温度</th><th>电池</th><th>今日</th><th></th>
+              </tr>
+            </thead>
+            <tbody id="lanRows"></tbody>
+          </table>
+        </div>
+        <div class="lan-controls" id="lanControls">
+          <input id="peerInput" class="lan-input" placeholder="手动添加：192.168.1.5:8770" autocomplete="off" />
+          <button class="btn" id="peerAdd">添加</button>
+          <span class="sep"></span>
+          <input id="scanInput" class="lan-input" placeholder="扫描网段：192.168.1.0/24" autocomplete="off" />
+          <button class="btn" id="scanBtn">扫描</button>
+          <span class="lan-msg" id="lanMsg"></span>
+        </div>
+      </div>
+      <div class="lan-chart">
+        <div class="mini-label"><span>全网功耗趋势</span><span>W · 近 3 分钟</span></div>
+        <canvas id="chartCluster"></canvas>
+      </div>
+    </div>
+  </section>
+
+  <!-- 局域网功耗上传同步：检测同网段 HomeLens + 主动上传/自动同步 -->
+  <section class="card lan-sync-card" id="lanSyncCard">
+    <div class="card-head">
+      <h2>🔁 局域网功耗上传同步</h2>
+      <span class="sub" id="syncStatus">正在读取同步状态…</span>
+    </div>
+    <div class="sync-grid">
+      <div class="sync-box">
+        <div class="mini-label"><span>本机接收地址（其他设备上传到本机）</span><span class="tag" id="syncRecvTag">检测中</span></div>
+        <div class="sync-endpoint">
+          <code id="syncEndpoint">—</code>
+          <button class="btn ghost sm" id="syncCopyBtn" type="button">复制</button>
+        </div>
+        <p class="sync-hint" id="syncRecvHint">正在检查本机同步端口…</p>
+        <div class="sync-recv-stats" id="syncRecvStats"></div>
+      </div>
+      <div class="sync-box">
+        <div class="mini-label"><span>上传目标（把本机功耗同步过去）</span><span id="syncPushSummary">—</span></div>
+        <div class="sync-target-row">
+          <input id="syncTargetInput" class="lan-input" placeholder="192.168.1.10:8765" autocomplete="off" />
+          <button class="btn" id="syncTargetAdd" type="button">添加目标</button>
+          <button class="btn ghost" id="syncDiscoverBtn" type="button">检测局域网</button>
+        </div>
+        <div class="sync-targets" id="syncTargets"></div>
+        <div class="sync-controls">
+          <label class="sync-check"><input type="checkbox" id="syncAuto" /> 自动上传</label>
+          <label class="sync-int">间隔 <input type="number" id="syncInterval" min="1" max="300" step="1" value="5" /> 秒</label>
+          <button class="btn primary" id="syncPushBtn" type="button">立即上传</button>
+          <span class="lan-msg" id="syncMsg"></span>
+        </div>
+        <div class="sync-candidates" id="syncCandidates"></div>
+      </div>
+    </div>
+    <div class="sync-received-wrap">
+      <div class="mini-label"><span>已接收的上传设备（已计入上方总功耗与手机汇总）</span><span id="syncReceivedSummary">—</span></div>
+      <div class="sync-received" id="syncReceived"></div>
+    </div>
+  </section>
+
+  <!-- 第一屏：功耗 / CPU / 内存 / 电池 -->
+  <section class="grid hero">
+    <article class="card">
+      <div class="card-head">
+        <h2>实时整机功耗</h2>
+        <span class="badge" id="powerMode">—</span>
+      </div>
+      <div class="power-value"><span id="powerTotal">0.0</span><small>W</small></div>
+      <p class="power-note" id="powerNote">等待采样…</p>
+      <div class="stack" id="powerStack"></div>
+      <ul class="legend" id="powerLegend"></ul>
+    </article>
+
+    <article class="card">
+      <div class="card-head">
+        <h2>CPU</h2>
+        <span class="sub" id="cpuModel" style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">—</span>
+      </div>
+      <div class="ring-wrap">
+        <div class="ring" id="cpuRing" style="--c:#63f0be">
+          <div class="ring-inner"><b id="cpuPct">0</b><span>%</span></div>
+        </div>
+        <div class="kv">
+          <div><span>频率</span><b id="cpuFreq">—</b></div>
+          <div><span>核心 / 线程</span><b id="cpuCores">—</b></div>
+          <div><span>温度</span><b id="cpuTemp">—</b></div>
+          <div><span>负载均值</span><b id="cpuLoad">—</b></div>
+        </div>
+      </div>
+      <div class="core-bars" id="coreBars"></div>
+      <div class="mini-label"><span>逐核占用</span><span id="coreHint">—</span></div>
+    </article>
+
+    <article class="card">
+      <div class="card-head">
+        <h2>内存</h2>
+        <span class="sub" id="memSub">—</span>
+      </div>
+      <div class="ring-wrap">
+        <div class="ring" id="memRing" style="--c:#6cb8ff">
+          <div class="ring-inner"><b id="memPct">0</b><span>%</span></div>
+        </div>
+        <div class="kv">
+          <div><span>已用</span><b id="memUsed">—</b></div>
+          <div><span>可用</span><b id="memAvail">—</b></div>
+          <div><span>交换分区</span><b id="memSwap">—</b></div>
+          <div><span>进程数</span><b id="procCount">—</b></div>
+        </div>
+      </div>
+      <div class="mini-label"><span>物理内存</span><span id="memTotalLabel">—</span></div>
+      <div class="batt-bar" style="margin-top:8px"><span id="memBar" style="background:linear-gradient(90deg,#6cb8ff,#b690ff)"></span></div>
+    </article>
+
+    <article class="card">
+      <div class="card-head">
+        <h2>电池与能耗</h2>
+        <span class="sub" id="battState">—</span>
+      </div>
+      <div id="battBody">
+        <div class="energy" style="grid-template-columns:1fr 1fr">
+          <div><span>本次运行能耗</span><b id="sessionWh">0.00 Wh</b></div>
+          <div><span>今日累计</span><b id="todayWh">0.00 Wh</b></div>
+        </div>
+        <div class="energy" style="margin-top:10px">
+          <div><span>今日电费</span><b id="todayCost">¥ 0.000</b></div>
+          <div><span>剩余续航</span><b id="runtime">—</b></div>
+        </div>
+        <div class="mini-label" style="margin-top:12px"><span>历史累计能耗</span><span id="lifeWh">—</span></div>
+      </div>
+    </article>
+  </section>
+
+  <!-- 第二屏：趋势 -->
+  <section class="grid charts">
+    <article class="card chart-card">
+      <div class="card-head"><h2>功耗曲线</h2><span class="sub" id="powerChartSub">W · 近 3 分钟</span></div>
+      <canvas id="chartPower"></canvas>
+    </article>
+    <article class="card chart-card">
+      <div class="card-head"><h2>负载曲线</h2><span class="sub">% · CPU / GPU / 内存</span></div>
+      <canvas id="chartLoad"></canvas>
+    </article>
+    <article class="card chart-card">
+      <div class="card-head"><h2>网络吞吐</h2><span class="sub">MB/s · 下行 / 上行</span></div>
+      <canvas id="chartNet"></canvas>
+    </article>
+  </section>
+
+  <!-- 第三屏：部件明细 -->
+  <section class="grid details">
+    <article class="card">
+      <div class="card-head"><h2>GPU</h2><span class="sub" id="gpuSource">—</span></div>
+      <div id="gpu"></div>
+    </article>
+    <article class="card">
+      <div class="card-head"><h2>磁盘</h2><span class="sub" id="diskIO">—</span></div>
+      <div id="disk"></div>
+    </article>
+    <article class="card">
+      <div class="card-head"><h2>网络</h2><span class="sub" id="netIO">—</span></div>
+      <div id="net"></div>
+    </article>
+    <article class="card">
+      <div class="card-head"><h2>温度 / 风扇</h2><span class="sub" id="thermalMax">—</span></div>
+      <div id="thermal"></div>
+    </article>
+  </section>
+
+  <!-- 第四屏：进程 -->
+  <section class="grid procs">
+    <article class="card">
+      <div class="card-head"><h2>CPU 占用 Top</h2><span class="sub">进程 · 占比</span></div>
+      <table id="topCpu"><tbody></tbody></table>
+    </article>
+    <article class="card">
+      <div class="card-head"><h2>内存占用 Top</h2><span class="sub">进程 · 常驻内存</span></div>
+      <table id="topMem"><tbody></tbody></table>
+    </article>
+  </section>
+
+  <footer>
+    <div>
+      <b>功耗口径</b>：实测 = 电池放电/系统电表；半实测 = CPU 封装功率实测 + 部件模型；估算 = TDP 模型。<br />
+      估算值仅供趋势参考，不作为计费或散热设计依据。
+    </div>
+    <div style="text-align:right">
+      <b>PowerLens</b> <span id="verLabel">v0.1.0 · 内嵌</span> · 数据协议 <code>/api/powerlens/snapshot</code><br />
+      数据仅在本机内存中滚动保存，不上传。
+    </div>
+  </footer>
+</div>
+    </section>
+  </main>
+</div>
+
+<div id="toast-wrap"></div>
+<script type="module" src="/static/app.js"></script>
+<script src="/static/power.js" defer></script>
+</body>
+</html>

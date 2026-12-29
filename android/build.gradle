@@ -1,0 +1,5 @@
+// HomeLens Android APK（Chaquopy 内嵌 Python 运行时 + 内嵌 PowerLens）
+plugins {
+    id 'com.android.application' version '8.7.3' apply false
+    id 'com.chaquo.python' version '17.2.0' apply false
+}

@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "homelens"
+version = "0.5.3"
+description = "HomeLens（全屋镜）—— 1:1 全屋数字孪生 + 模块化智能家居控制（米家/华为/格力/海尔…可自由接入）"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "HomeLens" }]
+keywords = ["smart-home", "digital-twin", "3d", "mcp", "home-assistant", "glb"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Home Automation",
+]
+# 运行时第三方依赖仅 psutil：仅内嵌 PowerLens 采集器使用；缺失时自动降级（其它模块仍为纯标准库）
+# ffmpeg 为可选外部命令，仅「走位视频」来源需要
+dependencies = ["psutil>=5.9"]
+
+[project.optional-dependencies]
+dev = ["playwright>=1.40"]
+
+[project.scripts]
+homelens = "homelens.cli:main"
+
+[tool.setuptools]
+packages = [
+    "homelens",
+    "homelens.core",
+    "homelens.adapters",
+    "homelens.twin3d",
+    "homelens.ai",
+    "homelens.powerlens",
+    "homelens.powerlens.providers",
+    "homelens.powerlens.power",
+]
+
+[tool.setuptools.package-data]
+homelens = [
+    "web/*.html",
+    "web/*.css",
+    "web/static/*.js",
+    "web/static/vendor/three/*.js",
+    "web/static/vendor/three/LICENSE",
+    "web/static/vendor/three/controls/*.js",
+    "web/static/vendor/three/loaders/*.js",
+    "web/static/vendor/three/utils/*.js",
+    "assets/*.zip",
+]

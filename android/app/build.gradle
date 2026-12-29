@@ -1,0 +1,80 @@
+plugins {
+    id 'com.android.application'
+    id 'com.chaquo.python'
+}
+
+android {
+    namespace 'com.homelens.app'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "com.homelens.app"
+        minSdk 24
+        targetSdk 35
+        versionCode 6
+        versionName "0.5.3"
+        ndk {
+            // Python 3.12（Chaquopy 17）仅支持 64 位 ABI
+            abiFilters "arm64-v8a", "x86_64"
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+}
+
+// 每次构建前把桌面版 homelens 包（含内嵌 PowerLens 与 web 静态资源）同步进 Python 源目录，
+// 避免维护两份代码；Chaquopy 会打包并随 APK 一起安装。
+def pythonSrcDir = layout.buildDirectory.dir("generated/python")
+tasks.register("syncPython", Sync) {
+    // 源：仓库里的 homelens 包目录；目标：<python 根>/homelens/...，保持顶级包名 homelens
+    from("${rootProject.projectDir}/../homelens") {
+        exclude "**/__pycache__/**"
+        exclude "**/*.pyc"
+        exclude "**/*.pyo"
+    }
+    into layout.buildDirectory.dir("generated/python/homelens")
+    doFirst {
+        // 清理旧布局/旧版本残留，保证 Python 源目录始终只有 homelens/ 一个顶级包
+        delete layout.buildDirectory.dir("generated/python")
+    }
+}
+tasks.named("preBuild").configure { dependsOn("syncPython") }
+// Chaquopy 的 Python 源码合并任务需要显式依赖同步任务（Gradle 8 严格校验任务输入）
+tasks.configureEach { t ->
+    if (t.name.startsWith("merge") && t.name.endsWith("PythonSources")) {
+        t.dependsOn("syncPython")
+    }
+}
+
+chaquopy {
+    defaultConfig {
+        version = "3.12"
+        buildPython = ["/opt/python3.12/bin/python3.12"]
+        pip {
+            // Chaquopy 官方 wheel 索引提供 Android 版 psutil（cp312 / android_24）
+            install "psutil==7.1.3"
+        }
+        // homelens 包含 web 静态资源，需要真实文件路径（server.py 用 Path(__file__).parent / "web"）
+        extractPackages "homelens"
+    }
+    sourceSets {
+        main {
+            srcDir "${buildDir}/generated/python"
+        }
+    }
+}
